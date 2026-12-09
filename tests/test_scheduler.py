@@ -1,0 +1,95 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from scheduler import Scheduler, handoff_is_eligible
+
+SHA = "a" * 40
+
+class Dependencies(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "tasks.db"
+        self.s = Scheduler(self.path)
+
+    def finish(self, claim, suffix=None, **kwargs):
+        return self.s.finish(claim, f"event-{suffix or claim.task_id}", accepted=True,
+                             branch=f"agent/{claim.task_id}", revision=SHA, now=2, **kwargs)
+
+    def test_waits_for_every_parent_then_bases_child_on_pinned_sha(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo")
+        self.s.submit("c", "repo", depends_on=["a","b"], code_parent="a")
+        a, b = self.s.claim(now=1), self.s.claim(now=1)
+        self.assertIsNone(self.s.claim(now=1))
+        self.assertTrue(self.finish(a))
+        self.assertEqual("WAITING", self.s.status("c"))
+        self.assertTrue(self.finish(b))
+        c = self.s.claim(now=3)
+        self.assertEqual(("c","agent/a",SHA),(c.task_id,c.base_branch,c.base_revision))
+
+    def test_duplicate_event_and_simultaneous_claims_admit_child_once(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1)
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(1, sum(pool.map(lambda _: self.finish(a), range(8))))
+            results = list(pool.map(lambda _: self.s.claim(now=3), range(8)))
+        self.assertEqual(["b"], [x.task_id for x in results if x])
+
+    def test_retry_recovers_after_restart_and_fences_stale_delivery(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"])
+        old = self.s.claim(now=1, ttl=2)
+        replacement = Scheduler(self.path)
+        new = replacement.claim(now=3, ttl=10)
+        self.assertNotEqual(old.token,new.token)
+        self.assertFalse(replacement.finish(old,"old",accepted=True,branch="agent/a",revision=SHA,now=4))
+        self.assertEqual("WAITING", replacement.status("b"))
+        self.assertTrue(replacement.finish(new,"accepted",accepted=True,branch="agent/a",revision=SHA,now=4))
+        self.assertEqual("b", replacement.claim(now=5).task_id)
+
+    def test_failed_parent_blocks_descendants_and_future_submissions(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"])
+        self.s.submit("c", "repo", depends_on=["b"])
+        a = self.s.claim(now=1)
+        self.assertTrue(self.s.finish(a,"failed",accepted=False,now=2))
+        self.s.submit("d", "repo", depends_on=["a"])
+        self.assertEqual(["BLOCKED"]*3,[self.s.status(i) for i in "bcd"])
+        self.assertIsNone(self.s.claim(now=3))
+
+    def test_immutable_dependencies_rule_out_cycles_and_cross_repo_source(self):
+        with self.assertRaises(ValueError):
+            self.s.submit("a","repo",depends_on=["a"])
+        with self.assertRaises(ValueError):
+            self.s.submit("a","repo",depends_on=["missing"])
+        self.s.submit("a","repo")
+        with self.assertRaises(ValueError):
+            self.s.submit("b","other",depends_on=["a"],code_parent="a")
+        self.s.submit("b","repo",depends_on=["a"])
+        with self.assertRaises(ValueError):
+            self.s.submit("a","repo",depends_on=["b"])
+
+    def test_renewal_postpones_reclaim(self):
+        self.s.submit("a","repo")
+        a = self.s.claim(now=1,ttl=2)
+        self.assertTrue(self.s.renew(a,now=2,ttl=10))
+        self.assertIsNone(self.s.claim(now=3))
+        self.assertEqual("a", self.s.claim(now=12).task_id)
+
+    def test_missing_build_evidence_cannot_unblock_child(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1)
+        for observed, approved in ((None, SHA), (False, SHA), (True, "b" * 40), (True, None)):
+            if handoff_is_eligible(task_completed=True, build_passed=observed,
+                                   reviewed_revision=approved, published_revision=SHA):
+                self.finish(a)
+            self.assertEqual("WAITING", self.s.status("b"))
+        self.assertTrue(handoff_is_eligible(task_completed=True, build_passed=True,
+                                           reviewed_revision=SHA, published_revision=SHA))
+        self.assertTrue(self.finish(a))
+        self.assertEqual("b", self.s.claim(now=3).task_id)
