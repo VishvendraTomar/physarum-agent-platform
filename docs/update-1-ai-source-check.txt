@@ -1,0 +1,12 @@
+Update 1: AI-assisted source verification
+
+Below is one complete prompt and reply for two claims in Update 1. It is not a record of the candidate's own checks or the complete transcript for all updates.
+
+PROMPT
+Independently verify two Update 1 claims from the pinned public AWS source: (1) ABCA's post-hooks can publish a PR after a failed build; (2) the streamed chat path does not call durable memory or retrieve yesterday's conversation. Reply in 120 words or fewer with the exact source anchors, how you verified each, and what you did not run. This prompt and your full reply may be shared with the assessment reviewer as evidence of AI-assisted source review. Use only public source details; no workspace, user or internal information. Do not modify any files.
+
+REPLY
+1. **ABCA (`681770d…`):** `agent/src/pipeline.py#L1592-L1616` calls `ensure_pr` even when `build_passed` is false. I followed it to `agent/src/post_hooks.py#L609-L628` and `#L680-L750`: in create mode, commits and push determine whether it can publish, while build/lint status are reported in the PR body.
+2. **Agentic platform (`d94cc2f…`):** Under `src/agentic_platform/agent/agentic_chat/`, I followed `server.py#L32-L63` → `controller/agentic_chat_controller.py#L21-L24` → `agent/agentic_chat_agent.py#L22-L41` and `#L59-L79`. The Strands call receives the message text, has only a calculator, and uses the session ID for stream conversion. No durable memory or date-based retrieval runs on this path.
+
+Static inspection only; I didn’t deploy either service, run tests, invoke a model, or open a PR.

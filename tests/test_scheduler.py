@@ -2,8 +2,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
-from scheduler import Scheduler, handoff_is_eligible
+from scheduler import Scheduler
 
 SHA = "a" * 40
 
@@ -85,11 +86,60 @@ class Dependencies(TestCase):
         self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
         a = self.s.claim(now=1)
         for observed, approved in ((None, SHA), (False, SHA), (True, "b" * 40), (True, None)):
-            if handoff_is_eligible(task_completed=True, build_passed=observed,
-                                   reviewed_revision=approved, published_revision=SHA):
-                self.finish(a)
+            self.assertFalse(self.s.accept_reviewed_handoff(
+                a, "review-1", task_completed=True, build_passed=observed, branch="agent/a",
+                published_revision=SHA, build_revision=SHA, reviewed_revision=approved, now=2))
             self.assertEqual("WAITING", self.s.status("b"))
-        self.assertTrue(handoff_is_eligible(task_completed=True, build_passed=True,
-                                           reviewed_revision=SHA, published_revision=SHA))
-        self.assertTrue(self.finish(a))
+        self.assertTrue(self.s.accept_reviewed_handoff(
+            a, "review-1", task_completed=True, build_passed=True, branch="agent/a",
+            published_revision=SHA, build_revision=SHA, reviewed_revision=SHA, now=2))
         self.assertEqual("b", self.s.claim(now=3).task_id)
+
+    def test_exact_expiry_fences_acceptance_and_renewal(self):
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1, ttl=2)
+        with patch("scheduler.time.time", return_value=3):
+            self.assertFalse(self.s.renew(a))
+            self.assertFalse(self.s.accept_reviewed_handoff(
+                a, "review-1", task_completed=True, build_passed=True, branch="agent/a",
+                published_revision=SHA, build_revision=SHA, reviewed_revision=SHA))
+        self.assertEqual("WAITING", self.s.status("b"))
+        current = self.s.claim(now=3)
+        self.assertNotEqual(a.token, current.token)
+        self.assertTrue(self.s.accept_reviewed_handoff(
+            current, "review-2", task_completed=True, build_passed=True, branch="agent/a",
+            published_revision=SHA, build_revision=SHA, reviewed_revision=SHA, now=4))
+        self.assertEqual(SHA, self.s.claim(now=5).base_revision)
+
+    def test_green_pr_changed_after_review_requires_approval_of_new_head(self):
+        old_head, new_head = "a" * 40, "b" * 40
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1)
+        observed = dict(task_completed=True, build_passed=True, branch="agent/a",
+                        published_revision=new_head, build_revision=new_head)
+        self.assertFalse(self.s.accept_reviewed_handoff(
+            a, "old-review", reviewed_revision=old_head, now=2, **observed))
+        self.assertEqual("WAITING", self.s.status("b"))
+        self.assertIsNone(self.s.claim(now=2))
+        self.assertTrue(self.s.accept_reviewed_handoff(
+            a, "new-review", reviewed_revision=new_head, now=3, **observed))
+        b = self.s.claim(now=4)
+        self.assertEqual(("b", "agent/a", new_head), (b.task_id, b.base_branch, b.base_revision))
+
+    def test_green_build_from_old_head_cannot_release_new_approved_head(self):
+        old_head, new_head = "a" * 40, "b" * 40
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1)
+        evidence = dict(task_completed=True, build_passed=True, branch="agent/a",
+                        published_revision=new_head, reviewed_revision=new_head)
+        for build_revision in (None, old_head):
+            self.assertFalse(self.s.accept_reviewed_handoff(
+                a, "review/2", build_revision=build_revision, now=2, **evidence))
+            self.assertEqual("WAITING", self.s.status("b"))
+            self.assertIsNone(self.s.claim(now=2))
+        self.assertTrue(self.s.accept_reviewed_handoff(
+            a, "review/2", build_revision=new_head, now=3, **evidence))
+        self.assertEqual(new_head, self.s.claim(now=4).base_revision)

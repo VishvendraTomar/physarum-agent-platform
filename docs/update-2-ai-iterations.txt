@@ -1,0 +1,49 @@
+Assistant → AI reviewer
+Start with the code in the user's private GitHub repo VishvendraTomar/physarum-agent-platform at 7004c0ed8477bb60cf1fea453ec3a9446e9e14f1. Read scheduler.py and its tests only if accessible. Don't patch yet. If A gets a new head, what evidence is this function actually checking before it lets B start? Give me one specific falsifiable failure case or say if you don't see one. Your prompt and reply may be included as honest AI-assisted review evidence; keep them free of private information and don't mention private repo location in the reply.
+
+AI reviewer → Assistant
+`accept_reviewed_handoff` checks task completion, a bare `build_passed is True`, and `reviewed_revision == published_revision`; `finish` checks the lease and records that SHA. Falsifiable gap: A’s old SHA passes CI, A pushes a new SHA, and a reviewer approves the new SHA before its CI runs. If the adapter carries forward `build_passed=True` from the old check, the gate accepts and B claims the new, untested SHA. The existing changed-head test holds the build boolean constant while changing approval, so it doesn’t distinguish this case. Bind successful required checks to a `build_revision` and test old-green/new-approved evidence. Static review only; no files changed or tests run.
+
+AI reviewer → Assistant (final reply)
+The gate checks task completion, a `build_passed=True` flag, and whether the reviewed SHA matches the reported published SHA. It does not check which SHA passed CI.
+
+**Failure case:** A’s old SHA passes CI. A pushes a new SHA, and a reviewer approves it before its CI runs. If the caller forwards the old green build flag with the new approval, B can start from the untested SHA. The existing changed-head test holds the build flag constant, so it doesn’t catch this. Require the successful build’s SHA to match the published SHA too.
+
+Static review only; no files changed or tests run.
+
+Assistant → AI reviewer
+ok, what if A1's CI is green, A2 is approved, and A2's CI hasnt run yet? I want B to wait. I'm thinking require check_sha == approved_sha == the observed head. What does the smallest red test look like, and what race does that fix still not solve? Reply in 100 words. This prompt and reply can be shared verbatim; use no private data.
+
+AI reviewer → Assistant
+Submit A and B (B depends on A), claim A, then report completion with `build_passed=True`, `check_sha=A1`, `approved_sha=A2`, and `observed_head=A2`. Assert handoff returns false, B remains WAITING, and no claim is available. The old gate accepts because approval matches head and the build boolean has no SHA. This doesn’t close the read-to-release race: GitHub can advance to A3 after the adapter observes A2 but before the scheduler releases B. Pin B to A2; if latest-head semantics are required, revalidate before launch and define invalidation for work already released.
+
+AI reviewer → Assistant (final reply)
+Submit A and B, make B depend on A, then claim A. Report `build_passed=True`, `check_sha=A1`, `approved_sha=A2`, and `observed_head=A2`. Assert the handoff returns `False`, B stays `WAITING`, and no worker can claim it. The old gate accepts because it doesn’t know which commit passed CI.
+
+This doesn’t fix the race where GitHub advances to A3 after the adapter reads A2 but before B is released. Pin B to the approved SHA. If B must use the latest head, revalidate before launch and define what happens if the head changes after launch.
+
+Assistant → AI reviewer
+Next review pass: a metrics prototype sums observed model spend for traces with merged PRs and divides by merged PR count. For an unobserved trace, the lookup defaults to zero; a separately reported coverage count says whether any usage row was seen. If a PR merges with no usage rows, what should the API return and why? What case distinguishes a real zero-cost attempt from missing evidence? Also name one thing this metric cannot infer even with full row coverage. Reply with a concrete scenario and test, no private data. This prompt and reply may be shared verbatim.
+
+AI reviewer → Assistant
+Return `cost_per_merged_pr: null` (unknown), alongside `merged_pr_count: 1` and `usage_covered_merged_prs: 0`; no usage row is not proof of zero spend. Test: record one merged PR with no usage; assert null and zero coverage. Then record an authoritative usage row for an actual free attempt with `cost=0`; assert cost is 0 and coverage rises to one (for exact totals, also require all attempts reconciled, not just any row). Even with complete usage, this metric cannot infer total engineering cost: it omits sandbox compute and human review time.
+
+Assistant → AI reviewer
+One last review before the email: the local trace ledger filters every read by tenant and has a fixed Event shape, but fields like status and version are strings, and replay_manifest only returns fixture instructions. What do I actually have evidence to claim, what should I avoid claiming, and what's one production test that could prove me wrong? Keep it specific to P2, no private data. This prompt and reply may be shared verbatim.
+
+AI reviewer → Assistant (final reply to preceding metrics prompt)
+If one PR merges with no usage rows, return `cost_per_merged_pr: null`, `merged_pr_count: 1`, and `usage_covered_merged_prs: 0`. Missing evidence is not zero spend.
+
+**Test:** Merge a PR with no usage rows and assert those values. Then record a confirmed zero-cost attempt and reconcile the trace; assert the cost becomes `0` and coverage becomes `1`. Seeing one row alone doesn’t prove every attempt was accounted for.
+
+Even with complete usage, this metric cannot tell you the total cost of delivering the PR: it excludes sandbox compute and human review time.
+
+AI reviewer → Assistant
+P2 evidence supports only this: local reads filter on the supplied tenant identifier, event fields have a fixed shape, and `replay_manifest` returns fixture instructions without executing them. It does not prove the tenant identifier is bound to authenticated identity, that arbitrary `status`/`version` strings are valid or safe to log, or that replay is faithful or safe in production. Adversarial integration test: write a trace under tenant A, then authenticate through the real API as B and supply A’s tenant ID and trace ID to lookup and manifest endpoints. Both must deny access without returning A’s data—even if B spoofs a tenant header.
+
+AI reviewer → Assistant (final reply)
+**Claim:** The local ledger filters reads by the supplied tenant ID, uses a fixed event schema, and returns fixture instructions without executing them.
+
+**Don’t claim:** Production tenant isolation, validated or sanitized `status` and `version` values, or faithful replay. A fixed schema does not validate what goes into its string fields.
+
+**Production test:** Create a trace for tenant A. Authenticate as tenant B, then request A’s trace and replay manifest while spoofing A’s tenant ID. Both endpoints must deny access without exposing A’s data.

@@ -17,10 +17,12 @@ python3 demo.py
 python3 -m unittest discover -s tests -v
 ```
 
-- `scheduler.py`: an inert, durable dependency state machine. The demo injects a synthetic accepted handoff.
+- `scheduler.py`: an inert, durable dependency state machine. The demo shows why a green PR with an approval for an older SHA cannot release a child.
 - `telemetry.py`: a metadata ledger, merge/usage metrics, and a fixture-only replay manifest.
 - `tests/`: local SQLite tests. They do not start an agent, deploy infrastructure, verify the AWS samples at runtime or call GitHub.
 
 ## Review before sending
+
+See the [AI prompt log](docs/ai-prompt-log.md) and the [four Update 2 review iterations](docs/update-2-ai-iterations.txt) for the prompts, responses and evidence checked.
 
 Confirm the source paths, run the demo and tests, and replace the clearly marked candidate verification notes with what you actually verified. Add the original AI chat links or unedited prompts/replies for each update as requested. Review the audience and keep unrelated personal information, secrets and private email content out of anything shared. The repo link and ZIP should correspond to the same reviewed revision.

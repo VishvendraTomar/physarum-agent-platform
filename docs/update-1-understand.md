@@ -31,4 +31,4 @@ Keep queues, workspace/repo credentials, quotas by workload and memory namespace
 1. **Privilege or tenant crossover:** short-lived task/audience-scoped identities, no shared write credentials, tenant/workload-specific policy and namespaces.
 2. **Shared-service blast radius/noisy neighbors:** separate budget and concurrency pools, reserved capacity for interactive chat, backpressure and circuit breakers.
 
-**What I verified myself:** Candidate to fill. Suggested checks: preflight versus hydration in U1, failed-build PR path, and whether the pinned streaming agent calls any memory client.
+**Evidence and limits:** The two key source paths were independently checked with AI assistance. See the [unedited source-check prompt and reply](update-1-ai-source-check.txt). Neither service was run end to end. Add a personal verification statement only after actually tracing the source.
