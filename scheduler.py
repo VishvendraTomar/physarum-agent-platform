@@ -1,5 +1,5 @@
 """E1: standalone, local dependency coordinator; no worker or cloud credentials."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -85,8 +85,8 @@ class Scheduler:
     def claim(self, *, now=None, ttl=60.0) -> Claim | None:
         if ttl <= 0:
             raise ValueError("lease duration must be positive")
-        now = time.time() if now is None else now
         with self._tx() as db:
+            now = time.time() if now is None else now
             row = db.execute("""SELECT t.id, t.repository, p.branch, p.revision
                 FROM task t LEFT JOIN task p ON t.code_parent=p.id
                 WHERE t.state='READY' OR (t.state='RUNNING' AND t.lease_until<=?)
@@ -101,15 +101,26 @@ class Scheduler:
     def renew(self, claim: Claim, *, now=None, ttl=60.0) -> bool:
         if ttl <= 0:
             raise ValueError("lease duration must be positive")
-        now = time.time() if now is None else now
         with self._tx() as db:
+            now = time.time() if now is None else now
             return db.execute("""UPDATE task SET lease_until=?
                 WHERE id=? AND state='RUNNING' AND claim_token=? AND lease_until>?""",
                 (now+ttl, claim.task_id, claim.token, now)).rowcount == 1
 
+    def accept_reviewed_handoff(self, claim: Claim, event_id: str, *, task_completed: bool,
+                                build_passed: bool | None, branch: str, published_revision: str,
+                                reviewed_revision: str | None, now=None) -> bool:
+        """Adapter seam: only eligible evidence reaches the terminal transition."""
+        if not handoff_is_eligible(task_completed=task_completed, build_passed=build_passed,
+                                   reviewed_revision=reviewed_revision, published_revision=published_revision):
+            return False
+        return self.finish(claim, event_id, accepted=True, branch=branch,
+                           revision=published_revision, now=now)
+
     def finish(self, claim: Claim, event_id: str, *, accepted: bool, branch=None, revision=None, now=None) -> bool:
         """Accept an immutable, approved handoff or terminally fail the task."""
-        now = time.time() if now is None else now
+        if type(accepted) is not bool:
+            raise ValueError("accepted must be a boolean")
         if not event_id:
             raise ValueError("event ID is required")
         if accepted and (not branch or not isinstance(revision, str) or
@@ -118,6 +129,7 @@ class Scheduler:
         if not accepted and (branch is not None or revision is not None):
             raise ValueError("a failed task cannot publish a handoff")
         with self._tx() as db:
+            now = time.time() if now is None else now
             event = db.execute("SELECT * FROM task WHERE outcome_event=?", (event_id,)).fetchone()
             state = "ACCEPTED" if accepted else "FAILED"
             if event:
@@ -146,7 +158,7 @@ class Scheduler:
             return True
 
     def status(self, task_id):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db:
             row = db.execute("SELECT state FROM task WHERE id=?", (task_id,)).fetchone()
             if not row:
                 raise KeyError(task_id)

@@ -2,7 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scheduler import Scheduler, handoff_is_eligible
+from scheduler import Scheduler
 from telemetry import Event, Ledger
 
 with TemporaryDirectory() as tmp:
@@ -13,11 +13,10 @@ with TemporaryDirectory() as tmp:
     print("Before A is accepted:", scheduler.status("B"))
     a = scheduler.claim(now=1)
     revision = "a" * 40
-    assert not handoff_is_eligible(task_completed=True, build_passed=None,
-                                   reviewed_revision=revision, published_revision=revision)
-    assert handoff_is_eligible(task_completed=True, build_passed=True,
-                               reviewed_revision=revision, published_revision=revision)
-    scheduler.finish(a, "review/1", accepted=True, branch="agent/add-column", revision=revision, now=2)
+    evidence = dict(task_completed=True, branch="agent/add-column", published_revision=revision,
+                    reviewed_revision=revision, now=2)
+    assert not scheduler.accept_reviewed_handoff(a, "review/1", build_passed=None, **evidence)
+    assert scheduler.accept_reviewed_handoff(a, "review/1", build_passed=True, **evidence)
     b = scheduler.claim(now=3)
     print(f"After acceptance: {b.task_id} starts from {b.base_branch} at {b.base_revision}")
     ledger = Ledger(path / "events.db")
