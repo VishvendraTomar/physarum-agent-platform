@@ -14,6 +14,10 @@ Implemented locally in `scheduler.py` and `telemetry.py`. These are standalone e
 
 **Reliability.** Standalone SQLite serializes claims and ancestor transitions in a transaction. Conditional writes with an attempt token fence stale workers; a lease expiry permits retry. Duplicate terminal signals are idempotent. Immutable edges may refer only to already-submitted tasks, which makes cycles impossible (reject self, unknown prerequisites and edits). Failure propagates blocked state; production would model cancel/abandon as terminal failures and cap retries. One live lease does **not** mean exactly-once external effects: use a transactional outbox plus idempotent delivery and a stable publish identity. Watch for races at concurrent parent acceptance and for hot fan-out; persist an indexed release cursor/reconciler instead of scanning all tasks. Tests cover multiple parents, duplicate claims, expiry, old worker fencing, failure, cycle constraints and renewal.
 
+### Demo: A changes after review
+
+`python3 demo.py` models a green PR where the reviewer approved commit A1, but the published head is now A2. Passing the old approval keeps B waiting. An approval bound to A2 releases B from the exact A2 SHA. The local adapter takes a provider snapshot as an input; it cannot make a GitHub ref update and a database transaction atomic. In production, refresh the provider evidence before acceptance, reject stale/out-of-order snapshots, and retain the approved immutable ref. Once A2 is accepted, B uses A2, never a later moving head. If a later revocation must cancel work, model that as a separate event and policy.
+
 ### Production acceptance and rollout
 
 - Treat the SHA and check verdict as evidence from an authenticated provider adapter, not from the worker or model output. Persist the verified handoff, reviewer identity, policy version and attempt revision. Use the store's own clock for production lease comparisons.

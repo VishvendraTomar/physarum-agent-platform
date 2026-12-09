@@ -111,3 +111,19 @@ class Dependencies(TestCase):
             current, "review-2", task_completed=True, build_passed=True, branch="agent/a",
             published_revision=SHA, reviewed_revision=SHA, now=4))
         self.assertEqual(SHA, self.s.claim(now=5).base_revision)
+
+    def test_green_pr_changed_after_review_requires_approval_of_new_head(self):
+        old_head, new_head = "a" * 40, "b" * 40
+        self.s.submit("a", "repo")
+        self.s.submit("b", "repo", depends_on=["a"], code_parent="a")
+        a = self.s.claim(now=1)
+        observed = dict(task_completed=True, build_passed=True, branch="agent/a",
+                        published_revision=new_head)
+        self.assertFalse(self.s.accept_reviewed_handoff(
+            a, "old-review", reviewed_revision=old_head, now=2, **observed))
+        self.assertEqual("WAITING", self.s.status("b"))
+        self.assertIsNone(self.s.claim(now=2))
+        self.assertTrue(self.s.accept_reviewed_handoff(
+            a, "new-review", reviewed_revision=new_head, now=3, **observed))
+        b = self.s.claim(now=4)
+        self.assertEqual(("b", "agent/a", new_head), (b.task_id, b.base_branch, b.base_revision))
