@@ -17,12 +17,17 @@ with TemporaryDirectory() as tmp:
     candidate = dict(task_completed=True, branch="agent/add-column",
                      published_revision=published_new, now=2)
     assert not scheduler.accept_reviewed_handoff(
-        a, "review/old", build_passed=True, reviewed_revision=reviewed_old, **candidate)
+        a, "review/old", build_passed=True, build_revision=published_new, reviewed_revision=reviewed_old, **candidate)
     assert scheduler.status("B") == "WAITING"
     assert scheduler.claim(now=2) is None
     print("A's head changed after review: old approval rejected; B is still WAITING")
+    assert not scheduler.accept_reviewed_handoff(
+        a, "review/stale-ci", build_passed=True, build_revision=reviewed_old,
+        reviewed_revision=published_new, **candidate)
+    assert scheduler.status("B") == "WAITING"
+    print("A2 is approved but only A1 passed CI: B is still WAITING")
     assert scheduler.accept_reviewed_handoff(
-        a, "review/new", build_passed=True, reviewed_revision=published_new, **candidate)
+        a, "review/new", build_passed=True, build_revision=published_new, reviewed_revision=published_new, **candidate)
     b = scheduler.claim(now=3)
     assert b.base_revision == published_new
     print(f"New head approved: {b.task_id} starts from {b.base_branch} at {b.base_revision}")

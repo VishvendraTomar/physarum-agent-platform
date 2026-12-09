@@ -22,10 +22,11 @@ CREATE INDEX IF NOT EXISTS ready_task ON task(state, lease_until, id);
 """
 
 def handoff_is_eligible(*, task_completed: bool, build_passed: bool | None,
-                        reviewed_revision: str | None, published_revision: str) -> bool:
+                        build_revision: str | None, reviewed_revision: str | None, published_revision: str) -> bool:
     """A missing build verdict or approval for a different revision is not acceptance."""
     return (task_completed is True and build_passed is True
-            and bool(published_revision) and reviewed_revision == published_revision)
+            and bool(published_revision)
+            and build_revision == reviewed_revision == published_revision)
 
 
 @dataclass(frozen=True)
@@ -109,10 +110,11 @@ class Scheduler:
 
     def accept_reviewed_handoff(self, claim: Claim, event_id: str, *, task_completed: bool,
                                 build_passed: bool | None, branch: str, published_revision: str,
-                                reviewed_revision: str | None, now=None) -> bool:
+                                build_revision: str | None, reviewed_revision: str | None, now=None) -> bool:
         """Adapter seam: only eligible evidence reaches the terminal transition."""
         if not handoff_is_eligible(task_completed=task_completed, build_passed=build_passed,
-                                   reviewed_revision=reviewed_revision, published_revision=published_revision):
+                                   build_revision=build_revision, reviewed_revision=reviewed_revision,
+                                   published_revision=published_revision):
             return False
         return self.finish(claim, event_id, accepted=True, branch=branch,
                            revision=published_revision, now=now)
