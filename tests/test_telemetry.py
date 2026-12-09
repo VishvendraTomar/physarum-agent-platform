@@ -55,3 +55,19 @@ class Telemetry(TestCase):
         self.l.record(self.event("dup","submitted","01"))
         with self.assertRaises(ValueError):
             self.l.record(self.event("dup","submitted","02"))
+
+    def test_missing_usage_is_not_a_true_zero(self):
+        self.l.record(self.event("merge","pr_merged","05",pr_id="org/repo#8"))
+        missing = self.l.report("one",START,END)
+        self.assertIsNone(missing["cost_microusd_per_merged_pr_estimate"])
+        self.assertEqual(0,missing["merged_traces_with_usage"])
+        self.l.record(self.event("free","model_usage","04",user_id="usr-1",agent_id="agent",
+                                 tokens=5,cost_microusd=0))
+        observed = self.l.report("one",START,END)
+        self.assertEqual(0,observed["cost_microusd_per_merged_pr_estimate"])
+        self.assertEqual(1,observed["merged_traces_with_usage"])
+        self.l.record(self.event("merge2","pr_merged","06",trace="task-b",pr_id="org/repo#9"))
+        partial = self.l.report("one",START,END)
+        self.assertIsNone(partial["cost_microusd_per_merged_pr_estimate"])
+        self.assertEqual(1,partial["merged_traces_with_usage"])
+        self.assertEqual(2,partial["merged_prs"])

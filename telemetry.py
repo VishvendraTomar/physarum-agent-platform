@@ -121,7 +121,11 @@ class Ledger:
         classified = [e for e in cohort if e.expected_unchanged is not None]
         traces = {e.trace_id for e in cohort}
         # Include retry spend once per logical trace, including when one task has two PRs.
-        spend = sum(cost.get(trace,0) for trace in traces)
+        traces_with_usage = len(traces & cost.keys())
+        # Row coverage is not proof of full billing reconciliation, but missing rows
+        # cannot be represented as free attempts in the aggregate.
+        estimate = (sum(cost[trace] for trace in traces) / len(cohort)
+                    if cohort and traces_with_usage == len(traces) else None)
         times = []
         for key, first in first_pr.items():
             if key in submitted and in_window(first):
@@ -131,7 +135,7 @@ class Ledger:
         return {"merged_prs": len(cohort), "classified_merged_prs": len(classified),
                 "unchanged_share_of_classified": (
                     sum(e.expected_unchanged is True for e in classified)/len(classified) if classified else None),
-                "cost_microusd_per_merged_pr_estimate": spend / len(cohort) if cohort else None,
-                "merged_traces_with_usage": len(traces & cost.keys()),
+                "cost_microusd_per_merged_pr_estimate": estimate,
+                "merged_traces_with_usage": traces_with_usage,
                 "tokens_per_user": users, "tokens_per_agent": agents,
                 "submit_to_first_pr_seconds": sorted(times)}
