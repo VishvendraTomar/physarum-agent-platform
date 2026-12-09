@@ -71,3 +71,9 @@ class Telemetry(TestCase):
         self.assertIsNone(partial["cost_microusd_per_merged_pr_estimate"])
         self.assertEqual(1,partial["merged_traces_with_usage"])
         self.assertEqual(2,partial["merged_prs"])
+
+    def test_z_suffix_timestamp_is_utc_on_every_supported_python(self):
+        # Python 3.10's datetime.fromisoformat rejects "Z"; CI caught this on 3.10.
+        self.assertEqual(Ledger._utc("2026-12-07T05:00:00+00:00"), Ledger._utc("2026-12-07T05:00:00Z"))
+        with self.assertRaises(ValueError):
+            Ledger._utc("2026-12-07T05:00:00")  # no timezone is still rejected

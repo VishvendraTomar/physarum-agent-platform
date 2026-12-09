@@ -22,7 +22,7 @@ python3 demo.py
 python3 -m unittest discover -s tests -v
 ```
 
-Expected: 34 tests, `OK (expected failures=3)`. The three expected failures are the J1 tests
+Expected: 35 tests, `OK (expected failures=3)`. The three expected failures are the J1 tests
 running against the AI's proposal, which they are meant to catch.
 
 GitHub Actions runs the demo and the full suite on Python 3.10 to 3.13 for every push and pull request

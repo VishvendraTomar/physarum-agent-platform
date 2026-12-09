@@ -130,7 +130,7 @@ here was confirmed against the pinned source or a failing test before it went in
 
 ## What I verified myself
 
-- Full suite: `python3 -m unittest discover -s tests -v` gives 34 tests, `OK (expected failures=3)`.
+- Full suite: `python3 -m unittest discover -s tests -v` gives 35 tests, `OK (expected failures=3)` (34 at submission; the 35th is the Python 3.10 timestamp fix found by CI).
 - Each of the three J1 expected failures fails on its assertion (B launched twice; B launched on an
   unaccepted parent; B still PENDING), not on an unrelated error.
 - In `invoice_tool.py`, removing the customer ownership check, or loosening `fullmatch` to `match`, makes a

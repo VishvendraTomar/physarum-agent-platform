@@ -23,5 +23,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Demo
         run: python demo.py
-      - name: Unit tests (34, of which 3 are expected failures against the AI's J1 design)
+      - name: Unit tests (35, of which 3 are expected failures against the AI's J1 design)
         run: python -m unittest discover -s tests -v

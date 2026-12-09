@@ -45,6 +45,9 @@ class Ledger:
 
     @staticmethod
     def _utc(value):
+        # Python 3.10's fromisoformat rejects a trailing "Z"; 3.11+ accepts it.
+        if isinstance(value, str) and value.endswith("Z"):
+            value = value[:-1] + "+00:00"
         time = datetime.fromisoformat(value)
         if time.tzinfo is None:
             raise ValueError("event timestamp must include a timezone")
