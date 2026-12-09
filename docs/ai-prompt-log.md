@@ -1,6 +1,6 @@
 # AI prompt log and verification notes
 
-This file records the task-specific AI research prompts used, what came back, and what was checked. It does not claim the candidate personally ran anything. This log is not a replacement for the original chat transcript the brief requests. Before submission, add the shareable original conversations or permitted unedited prompt/reply pairs for all three updates after checking that unrelated private content is not disclosed.
+Prompts used for each update, what came back, and what was checked against the source. Unedited exchanges are in the linked .txt files.
 
 ## Update 1: source investigation
 
@@ -26,10 +26,14 @@ The research follow-up above also supplied E4/P2 integration anchors. The assist
 
 **Verified by the assistant:** Read the pinned ABCA reconcile rule and release claim. The rule `build_passed !== false` admits missing evidence; the new opt-in path requires an explicit pass and matching reviewed SHA. Ran the demo and standard-library test suite on the local prototype. Did not run DynamoDB Local, deploy AWS infrastructure, or validate production provider webhooks.
 
-## Update 3: assess the AI proposal
+## Update 3: judge AI work
 
-The dependency proposal under J1 came from the assignment itself, not a prompt run by this assistant. J3 was analyzed directly in this conversation.
+Built in one Claude session. My prompt, verbatim:
 
-**Approach:** Turn the proposal into falsifiable checks: all prerequisites vs any, concurrent/duplicate release, and an expired worker trying to report completion. Treat a green local suite as evidence about local logic, not proof of exactly-once external behavior or production integration.
+> From the company called 50, I have received an assignment and I have started working on it. But I've very much started from the very basics and created a repo for it. You have my GitHub access, so you'll be able to see the repository and first fetch the email based on the assignment that's been given to me by Gaurav, analyze it, so that like you're able to understand what is it that I'm trying to do. Like, no, what's more important is what is it that they have asked and what is it that I'm trying to do. See if I'm going in correct direction. If not, I want you to iterate over it. And uh, since you have my repository access, I want you to go ahead and start from my behalf on the correct methods and like how should I proceed with it.https://github.com/VishvendraTomar/physarum-agent-platform
 
-**Still for me to verify (candidate):** Open the upstream lines, rerun one test with deliberately bad evidence, and describe one result in my own words per update. Capture the original shareable conversations or prompt/reply excerpts without inventing anything.
+The share link to the full session is in the Update 3 email.
+
+**What the session did:** read the brief and both earlier updates, then changed approach for J1. The earlier draft tested my own scheduler; the brief asks for tests that would decide whether to trust the AI's design. So the proposal is now implemented literally (`judge/ai_scan_proposal.py`) and the three tests run against both designs. For J2 it reconstructed the flawed tool from the brief and wrote a secure rewrite with tests, picked over J3 because Gaurav said code carries more weight.
+
+**Checked against the pinned sources in that session:** ABCA `agent/src/pipeline.py` (the comment "verify → ensure_pr always runs"), `cdk/src/handlers/reconcile-stranded-orchestrations.ts` and `orchestration-reconciler.ts` exist at 681770d; agentic platform `agent/jira_agent/jira_agent.py` starts the KB MCP server over stdio with `**os.environ`; `mcp_server/bedrock_kb_mcp_server/server.py` logs the raw query; `core/middleware/auth/token_verifier.py` exists at d94cc2f. Each J1 expected failure was checked to fail on its assertion; two guards in `invoice_tool.py` were removed one at a time to confirm a test fails.
