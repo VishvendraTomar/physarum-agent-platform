@@ -23,4 +23,6 @@ python3 -m unittest discover -s tests -v
 
 ## Review before sending
 
+See the [AI prompt log](docs/ai-prompt-log.md) for the task prompts and the evidence checked.
+
 Confirm the source paths, run the demo and tests, and replace the clearly marked candidate verification notes with what you actually verified. Add the original AI chat links or unedited prompts/replies for each update as requested. Review the audience and keep unrelated personal information, secrets and private email content out of anything shared. The repo link and ZIP should correspond to the same reviewed revision.
