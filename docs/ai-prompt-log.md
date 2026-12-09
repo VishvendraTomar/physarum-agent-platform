@@ -32,7 +32,7 @@ Built in one Claude session. My prompt, verbatim:
 
 > From the company called 50, I have received an assignment and I have started working on it. But I've very much started from the very basics and created a repo for it. You have my GitHub access, so you'll be able to see the repository and first fetch the email based on the assignment that's been given to me by Gaurav, analyze it, so that like you're able to understand what is it that I'm trying to do. Like, no, what's more important is what is it that they have asked and what is it that I'm trying to do. See if I'm going in correct direction. If not, I want you to iterate over it. And uh, since you have my repository access, I want you to go ahead and start from my behalf on the correct methods and like how should I proceed with it.https://github.com/VishvendraTomar/physarum-agent-platform
 
-The share link to the full session is in the Update 3 email.
+The full session is not shared because it also covers unrelated personal work. The prompt above is quoted verbatim, and the checks below say what was confirmed against the source.
 
 **What the session did:** read the brief and both earlier updates, then changed approach for J1. The earlier draft tested my own scheduler; the brief asks for tests that would decide whether to trust the AI's design. So the proposal is now implemented literally (`judge/ai_scan_proposal.py`) and the three tests run against both designs. For J2 it reconstructed the flawed tool from the brief and wrote a secure rewrite with tests, picked over J3 because Gaurav said code carries more weight.
 
