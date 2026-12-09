@@ -1,5 +1,7 @@
 # Physarum take-home: agent platforms and background coding agents
 
+[![Tests](https://github.com/VishvendraTomar/physarum-agent-platform/actions/workflows/tests.yml/badge.svg)](https://github.com/VishvendraTomar/physarum-agent-platform/actions/workflows/tests.yml)
+
 Standalone Python prototypes, plus notes on where each change belongs in the two AWS samples
 ([ABCA @ 681770d](https://github.com/aws-samples/sample-autonomous-cloud-coding-agents/tree/681770d5095e21c805d9678d94a9b2ccdc8b8e03),
 [agentic platform @ d94cc2f](https://github.com/aws-samples/sample-agentic-platform/tree/d94cc2fe58f530e47a1c51e032fa30f269690198)).
@@ -20,8 +22,11 @@ python3 demo.py
 python3 -m unittest discover -s tests -v
 ```
 
-Expected: 34 tests, `OK (expected failures=3)`. The three expected failures are the J1 tests
+Expected: 35 tests, `OK (expected failures=3)`. The three expected failures are the J1 tests
 running against the AI's proposal, which they are meant to catch.
+
+GitHub Actions runs the demo and the full suite on Python 3.10 to 3.13 for every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
 
 ## Files
 
